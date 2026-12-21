@@ -1,0 +1,26 @@
+"use strict";
+const assert=require("node:assert/strict");
+const S=require("../storage.js");
+const memory=new Map();
+const fake={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+const store=new S.LocalStore(fake);
+(async()=>{
+  const row={name:"Eggs",cal:143,pro:12.6,category:"Breakfast",date:"2026-12-21",photo:"eggs"};
+  assert.deepEqual(await store.load(),{entries:[],meals:[]});
+  const created=await store.add("entries",row);assert.equal(created.cal,143);
+  assert.equal((await store.load()).entries.length,1);
+  const updated=await store.update("entries",created.id,{...row,cal:150});
+  assert.equal(updated.cal,150);assert.equal((await store.load()).entries[0].cal,150);
+  await store.remove("entries",created.id);assert.equal((await store.load()).entries.length,0);
+  await store.addBatch("entries",[row,row]);assert.equal((await store.load()).entries.length,2);
+  await store.add("meals",row);assert.equal((await store.load()).meals.length,1);
+  assert.equal(S.decodeBackup(JSON.stringify({version:1,entries:[row],meals:[]})).entries.length,1);
+  assert.throws(()=>S.decodeBackup('{"version":1,"entries":[{"cal":-1}],"meals":[]}'));
+  assert.throws(()=>S.cleanRow({...row,cal:""},"entries"));
+  assert.equal(S.validDate("2026-02-30"),false);
+  assert.equal(S.configStatus({}).mode,"demo");
+  assert.equal(S.configStatus({SUPABASE_URL:"https://sample.supabase.co",SUPABASE_PUBLISHABLE_KEY:"sb_secret_test"}).mode,"invalid");
+  assert.equal(S.configStatus({SUPABASE_URL:"https://sample.supabase.co",SUPABASE_PUBLISHABLE_KEY:"sb_publishable_test"}).mode,"cloud");
+  await store.reset();assert.deepEqual(await store.load(),{entries:[],meals:[]});
+  console.log("All storage tests passed.");
+})().catch(e=>{console.error(e);process.exitCode=1});
